@@ -1,0 +1,58 @@
+.app-shell {
+  min-height: 100vh;
+  padding: 1.2rem;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.5rem;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(170, 103, 126, 0.18);
+  border-radius: 28px;
+  box-shadow: 0 12px 28px rgba(174, 101, 127, 0.12);
+  backdrop-filter: blur(16px);
+}
+
+.brand {
+  font-size: clamp(1.6rem, 2vw, 2.2rem);
+  font-weight: 700;
+  color: #9f4d68;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.user-badge {
+  padding: 0.65rem 1rem;
+  border-radius: 999px;
+  background: rgba(248, 214, 223, 0.8);
+  color: #7d4055;
+}
+
+.page-shell {
+  width: min(1120px, 100%);
+  margin: 0 auto;
+}
+
+@media (max-width: 720px) {
+  .app-shell {
+    padding: 0.9rem;
+  }
+
+  .topbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .topbar-actions {
+    width: 100%;
+  }
+}
