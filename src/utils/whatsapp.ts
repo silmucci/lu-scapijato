@@ -28,3 +28,17 @@ export function getWhatsAppUrl(phone: string): string | null {
   const whatsappPhone = normalizedPhone.startsWith('39') ? normalizedPhone : `39${normalizedPhone}`;
   return `https://wa.me/${whatsappPhone}`;
 }
+
+export function getWhatsAppMessageUrl(phone: string, message: string): string | null {
+  const whatsappUrl = getWhatsAppUrl(phone);
+  if (!whatsappUrl) {
+    return null;
+  }
+
+  const trimmedMessage = message.trim();
+  if (!trimmedMessage) {
+    return whatsappUrl;
+  }
+
+  return `${whatsappUrl}?text=${encodeURIComponent(trimmedMessage)}`;
+}

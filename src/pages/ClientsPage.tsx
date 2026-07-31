@@ -20,9 +20,14 @@ export function ClientsPage() {
           <p className="eyebrow">Clienti</p>
           <h1>Elenco clienti</h1>
         </div>
-        <Link to="/clients/new" className="primary-button">
-          Nuova cliente
-        </Link>
+        <div className="inline-actions">
+          <Link to="/reminders" className="secondary-button">
+            Apri promemoria
+          </Link>
+          <Link to="/clients/new" className="primary-button">
+            Nuova cliente
+          </Link>
+        </div>
       </div>
 
       <div className="toolbar-card">

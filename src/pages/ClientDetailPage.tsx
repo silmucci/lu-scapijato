@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ErrorState, LoadingState } from '../components/StatusMessage';
 import { useClientServices } from '../hooks/useClientServices';
 import { deleteClient, fetchClientById } from '../services/firebase/clients';
 import type { Client } from '../types/client';
 import { formatDisplayDate, formatDisplayDateTime } from '../utils/date';
-import { getWhatsAppUrl } from '../utils/whatsapp';
+import { getReminderState, getReminderStatusText } from '../utils/reminders';
+import { getWhatsAppMessageUrl, getWhatsAppUrl } from '../utils/whatsapp';
 
 export function ClientDetailPage() {
   const { clientId } = useParams();
@@ -13,6 +14,7 @@ export function ClientDetailPage() {
   const [client, setClient] = useState<Client | null>(null);
   const [isLoadingClient, setIsLoadingClient] = useState(true);
   const [clientError, setClientError] = useState<string | null>(null);
+  const [reminderMessages, setReminderMessages] = useState<Record<string, string>>({});
   const { services, isLoading, error } = useClientServices(clientId ?? '');
 
   const getErrorMessage = (loadError: unknown, fallbackMessage: string) =>
@@ -46,7 +48,7 @@ export function ClientDetailPage() {
   }, [clientId]);
 
   const handleDelete = async () => {
-    if (!clientId || !window.confirm('Eliminare questa cliente? L’azione non può essere annullata.')) {
+    if (!clientId || !window.confirm("Eliminare questa cliente? L'azione non puo essere annullata.")) {
       return;
     }
 
@@ -57,6 +59,25 @@ export function ClientDetailPage() {
       setClientError(getErrorMessage(deleteError, 'Non siamo riusciti a eliminare la cliente.'));
     }
   };
+
+  const reminders = useMemo(() => {
+    if (!client) {
+      return [];
+    }
+
+    return getReminderState(services, client);
+  }, [client, services]);
+
+  useEffect(() => {
+    setReminderMessages((current) => {
+      const nextMessages = reminders.reduce<Record<string, string>>((accumulator, reminder) => {
+        accumulator[reminder.kind] = current[reminder.kind] ?? reminder.message;
+        return accumulator;
+      }, {});
+
+      return nextMessages;
+    });
+  }, [reminders]);
 
   if (isLoadingClient) {
     return <LoadingState message="Caricamento cliente..." />;
@@ -135,8 +156,82 @@ export function ClientDetailPage() {
         <article className="info-card">
           <div className="section-header compact">
             <div>
+              <h2>Promemoria</h2>
+              <p>Richiami automatici da scheda cliente per colore e I-LLUMIA.</p>
+            </div>
+          </div>
+          {isLoading ? <LoadingState message="Controllo promemoria..." /> : null}
+          {!isLoading && reminders.length === 0 ? (
+            <p className="muted-text">
+              Nessun promemoria attivo al momento. Il colore appare dopo 30 giorni, I-LLUMIA dopo
+              40 giorni.
+            </p>
+          ) : null}
+          {!isLoading && reminders.length > 0 ? (
+            <div className="reminder-list">
+              {reminders.map((reminder) => {
+                const reminderMessage = reminderMessages[reminder.kind] ?? reminder.message;
+                const reminderWhatsappUrl = getWhatsAppMessageUrl(client.phone, reminderMessage);
+
+                return (
+                  <article key={reminder.kind} className="reminder-card">
+                    <div className="reminder-header">
+                      <div>
+                        <h3>{reminder.label}</h3>
+                        <p className="muted-text">{reminder.description}</p>
+                      </div>
+                      <span className="reminder-status">{getReminderStatusText(reminder)}</span>
+                    </div>
+                    <dl className="reminder-meta">
+                      <div>
+                        <dt>Ultimo servizio</dt>
+                        <dd>{formatDisplayDate(reminder.lastServiceDate)}</dd>
+                      </div>
+                      <div>
+                        <dt>Giorni trascorsi</dt>
+                        <dd>{reminder.daysSince}</dd>
+                      </div>
+                    </dl>
+                    <label className="full-width">
+                      <span>Messaggio WhatsApp</span>
+                      <textarea
+                        rows={4}
+                        value={reminderMessage}
+                        onChange={(event) =>
+                          setReminderMessages((current) => ({
+                            ...current,
+                            [reminder.kind]: event.target.value
+                          }))
+                        }
+                      />
+                    </label>
+                    {reminderWhatsappUrl ? (
+                      <a
+                        href={reminderWhatsappUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="primary-button"
+                      >
+                        Scrivi su WhatsApp
+                      </a>
+                    ) : (
+                      <p className="muted-text">
+                        Inserisci un numero di telefono valido per inviare il messaggio su
+                        WhatsApp.
+                      </p>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          ) : null}
+        </article>
+
+        <article className="info-card full-width">
+          <div className="section-header compact">
+            <div>
               <h2>Storico servizi</h2>
-              <p>Dal più recente al meno recente</p>
+              <p>Dal piu recente al meno recente</p>
             </div>
             <Link to={`/clients/${client.id}/services/new`} className="primary-button">
               Nuovo servizio
@@ -162,6 +257,7 @@ export function ClientDetailPage() {
                       {service.additionalServices.length > 0
                         ? ` · ${service.additionalServices.join(', ')}`
                         : ''}
+                      {service.illumiaType ? ` · I-LLUMIA ${service.illumiaType}` : ''}
                     </p>
                   </div>
                   <span>Aggiornato {formatDisplayDateTime(service.updatedAt)}</span>

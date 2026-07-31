@@ -6,6 +6,7 @@ import { ClientDetailPage } from './pages/ClientDetailPage';
 import { ClientFormPage } from './pages/ClientFormPage';
 import { ClientsPage } from './pages/ClientsPage';
 import { LoginPage } from './pages/LoginPage';
+import { RemindersPage } from './pages/RemindersPage';
 import { ServiceFormPage } from './pages/ServiceFormPage';
 
 function App() {
@@ -23,6 +24,7 @@ function App() {
             }
           >
             <Route index element={<ClientsPage />} />
+            <Route path="reminders" element={<RemindersPage />} />
             <Route path="clients/new" element={<ClientFormPage mode="create" />} />
             <Route path="clients/:clientId" element={<ClientDetailPage />} />
             <Route path="clients/:clientId/edit" element={<ClientFormPage mode="edit" />} />

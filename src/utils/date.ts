@@ -27,3 +27,28 @@ export function formatDisplayDateTime(dateString: string): string {
 export function todayIsoDate(): string {
   return new Date().toISOString().slice(0, 10);
 }
+
+function toUtcDate(dateString: string): Date | null {
+  if (!dateString) {
+    return null;
+  }
+
+  const [year, month, day] = dateString.split('-').map(Number);
+  if (!year || !month || !day) {
+    return null;
+  }
+
+  return new Date(Date.UTC(year, month - 1, day));
+}
+
+export function getDaysSince(dateString: string, referenceDate = todayIsoDate()): number | null {
+  const targetDate = toUtcDate(dateString);
+  const comparisonDate = toUtcDate(referenceDate);
+
+  if (!targetDate || !comparisonDate) {
+    return null;
+  }
+
+  const millisecondsPerDay = 1000 * 60 * 60 * 24;
+  return Math.floor((comparisonDate.getTime() - targetDate.getTime()) / millisecondsPerDay);
+}

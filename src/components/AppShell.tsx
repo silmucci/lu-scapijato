@@ -21,6 +21,17 @@ export function AppShell() {
           </button>
         </div>
       </header>
+      <nav className="app-nav" aria-label="Navigazione principale">
+        <NavLink to="/" end className={({ isActive }) => `app-nav-link${isActive ? ' is-active' : ''}`}>
+          Clienti
+        </NavLink>
+        <NavLink
+          to="/reminders"
+          className={({ isActive }) => `app-nav-link${isActive ? ' is-active' : ''}`}
+        >
+          Promemoria
+        </NavLink>
+      </nav>
       <main className="page-shell">
         <Outlet />
       </main>
