@@ -163,7 +163,7 @@ export function ClientDetailPage() {
           {isLoading ? <LoadingState message="Controllo promemoria..." /> : null}
           {!isLoading && reminders.length === 0 ? (
             <p className="muted-text">
-              Nessun promemoria attivo al momento. Il colore appare dopo 30 giorni, I-LLUMIA dopo
+              Nessun promemoria attivo al momento. Il promemoria per il colore appare dopo 30 giorni, per I-LLUMIA dopo
               40 giorni.
             </p>
           ) : null}
