@@ -19,6 +19,7 @@ export function ClientsPage() {
         <div>
           <p className="eyebrow">Clienti</p>
           <h1>Elenco clienti</h1>
+          <p className="muted-text">Totale schede clienti: {clients.length}</p>
         </div>
         <div className="inline-actions">
           <Link to="/reminders" className="secondary-button">
