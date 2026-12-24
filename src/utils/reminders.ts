@@ -1,11 +1,13 @@
 import type { Client } from '../types/client';
-import type { ClientService } from '../types/service';
+import type { ClientService, ReminderResolutionStatus } from '../types/service';
 import { getDaysSince, todayIsoDate } from './date';
 
 export const COLOR_REMINDER_DAYS = 30;
-export const ILLUMIA_REMINDER_DAYS = 40;
+export const ILLUMIA_REMINDER_DAYS = 80;
 
 export interface ReminderState {
+  status?: ReminderResolutionStatus;
+  serviceId: string;
   kind: 'color' | 'illumia';
   label: string;
   description: string;
@@ -22,7 +24,23 @@ interface ReminderConfig {
   targetDays: number;
   description: string;
   getServiceDate: (service: ClientService) => string | null;
-  buildMessage: (firstName: string, daysSince: number) => string;
+  treatment: string;
+}
+
+function buildMessage(treatment: string, daysSince: number): string {
+  return `Ciao, siamo Lu Scapijato!
+
+È passato un po’ di tempo dal tuo ultimo appuntamento in salone. Sono passati ${daysSince} giorni dal tuo ultimo ${treatment}.
+
+Se è arrivato il momento di rinnovare il tuo colore o il tuo look, saremo felici di prenderci nuovamente cura dei tuoi capelli.
+
+Per fissare il tuo prossimo appuntamento, contattaci al numero 0765/279555
+
+Desideriamo ringraziarti per il tempo che ci dedichi e per la fiducia che continui a dimostrarci.
+
+Ti aspettiamo!
+
+Il team Lu Scapijato 💗`;
 }
 
 const reminderConfigs: ReminderConfig[] = [
@@ -31,37 +49,61 @@ const reminderConfigs: ReminderConfig[] = [
     label: 'Promemoria colore',
     targetDays: COLOR_REMINDER_DAYS,
     description: "Sono passati almeno 30 giorni dall'ultimo colore.",
-    getServiceDate: (service) => (service.baseColor.trim() ? service.serviceDate : null),
-    buildMessage: (firstName, daysSince) =>
-      `Ciao ${firstName}, come stai? Sono passati ${daysSince} giorni dall'ultimo colore. Se vuoi possiamo fissare il prossimo appuntamento su WhatsApp.`
+    getServiceDate: (service) =>
+      (service.baseColor.trim() || service.lengthsColor.trim() || service.toning?.trim() || service.formula?.trim() || service.illumiaType
+        ? service.serviceDate : null),
+    treatment: 'colore'
   },
   {
     kind: 'illumia',
     label: 'Promemoria I-LLUMIA',
     targetDays: ILLUMIA_REMINDER_DAYS,
-    description: "Sono passati almeno 40 giorni dall'ultimo I-LLUMIA.",
+    description: "Sono passati almeno 80 giorni dall'ultimo I-LLUMIA.",
     getServiceDate: (service) => (service.illumiaType ? service.serviceDate : null),
-    buildMessage: (firstName, daysSince) =>
-      `Ciao ${firstName}, ti scrivo per ricordarti il tuo I-LLUMIA: sono passati ${daysSince} giorni dall'ultima volta. Se vuoi possiamo prenotare il prossimo appuntamento qui su WhatsApp.`
+    treatment: 'trattamento I-LLUMIA'
   }
 ];
 
-export function getReminderState(services: ClientService[], client: Client): ReminderState[] {
+export function getLatestTreatmentService(
+  services: ClientService[], kind: ReminderState['kind'], referenceDate = todayIsoDate()
+): ClientService | undefined {
+  // Use the treatment date, even when records are entered or returned out of order.
+  const latestServices = services.filter((service) => {
+    const days = getDaysSince(service.serviceDate, referenceDate);
+    return days !== null && days >= 0;
+  }).sort((left, right) =>
+    right.serviceDate.localeCompare(left.serviceDate) || right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id)
+  );
+
+  const config = reminderConfigs.find((item) => item.kind === kind)!;
+  return latestServices.find((service) => Boolean(config.getServiceDate(service)));
+}
+
+export function getReminderState(
+  services: ClientService[], _client: Client, referenceDate = todayIsoDate(), closed = false
+): ReminderState[] {
   return reminderConfigs.flatMap((config) => {
-    const matchingService = services.find((service) => Boolean(config.getServiceDate(service)));
+    const matchingService = getLatestTreatmentService(services, config.kind, referenceDate);
     const lastServiceDate = matchingService ? config.getServiceDate(matchingService) : null;
 
-    if (!lastServiceDate) {
+    if (!matchingService || !lastServiceDate) {
       return [];
     }
 
-    const daysSince = getDaysSince(lastServiceDate, todayIsoDate());
+    const resolution = matchingService.reminderResolutions?.[config.kind];
+    const status = resolution?.serviceDate === lastServiceDate ? resolution.status
+      : matchingService.reminderContactedDates?.[config.kind] === lastServiceDate ? 'contacted' : undefined;
+    if (Boolean(status) !== closed) return [];
+
+    const daysSince = getDaysSince(lastServiceDate, referenceDate);
     if (daysSince === null || daysSince < config.targetDays) {
       return [];
     }
 
     return [
       {
+        status,
+        serviceId: matchingService.id,
         kind: config.kind,
         label: config.label,
         description: config.description,
@@ -69,7 +111,7 @@ export function getReminderState(services: ClientService[], client: Client): Rem
         lastServiceDate,
         daysSince,
         daysOverdue: daysSince - config.targetDays,
-        message: config.buildMessage(client.firstName, daysSince)
+        message: buildMessage(config.treatment, daysSince)
       }
     ];
   });

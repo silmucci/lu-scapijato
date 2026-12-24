@@ -166,6 +166,31 @@ p {
   text-align: center;
 }
 
+.deadline-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: var(--shadow);
+}
+
+.deadline-notice.has-deadlines {
+  border-color: rgba(200, 111, 141, 0.42);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.96), rgba(255, 231, 239, 0.92));
+}
+
+.deadline-notice h2 {
+  margin-bottom: 0.35rem;
+}
+
+.deadline-notice p:last-child {
+  margin-bottom: 0;
+}
+
 .status-card-error,
 .form-error {
   color: var(--danger);
@@ -215,6 +240,27 @@ p {
   border-radius: 24px;
   padding: 1.2rem;
   box-shadow: var(--shadow);
+}
+
+.reminder-sections {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 1.5rem;
+}
+
+.reminder-section {
+  min-width: 0;
+  border-top: 5px solid var(--primary);
+}
+
+.reminder-section-illumia {
+  border-top-color: #8770ad;
+  background: #f7f3fc;
+}
+
+.reminder-section h2 {
+  scroll-margin-top: 1rem;
 }
 
 .reminder-header {
@@ -356,6 +402,7 @@ dd {
 }
 
 @media (max-width: 720px) {
+  .reminder-sections,
   .form-grid,
   .details-grid,
   .reminder-meta {
@@ -366,5 +413,10 @@ dd {
   .history-item {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .deadline-notice {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }

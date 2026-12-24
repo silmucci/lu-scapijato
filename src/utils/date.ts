@@ -25,11 +25,12 @@ export function formatDisplayDateTime(dateString: string): string {
 }
 
 export function todayIsoDate(): string {
-  return new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
 function toUtcDate(dateString: string): Date | null {
-  if (!dateString) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateString)) {
     return null;
   }
 
@@ -38,7 +39,9 @@ function toUtcDate(dateString: string): Date | null {
     return null;
   }
 
-  return new Date(Date.UTC(year, month - 1, day));
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+    ? date : null;
 }
 
 export function getDaysSince(dateString: string, referenceDate = todayIsoDate()): number | null {

@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { EmptyState, ErrorState, LoadingState } from '../components/StatusMessage';
-import { fetchClientServices } from '../services/firebase/clientServices';
+import { useServicesByClient } from '../hooks/useServicesByClient';
+import { ReminderActions, reminderStatusLabels } from '../components/ReminderActions';
 import type { Client } from '../types/client';
-import type { ClientService } from '../types/service';
 import { formatDisplayDate } from '../utils/date';
 import { getClientFullName } from '../utils/clients';
 import { getReminderState, getReminderStatusText, type ReminderState } from '../utils/reminders';
 import { getWhatsAppMessageUrl } from '../utils/whatsapp';
 import { useClients } from '../hooks/useClients';
+import { ReminderWhatsAppAction } from '../components/ReminderWhatsAppAction';
 
 interface ReminderListItem {
   id: string;
@@ -18,47 +19,22 @@ interface ReminderListItem {
 
 export function RemindersPage() {
   const { clients, isLoading: isLoadingClients, error: clientsError, reloadClients } = useClients();
-  const [servicesByClient, setServicesByClient] = useState<Record<string, ClientService[]>>({});
-  const [isLoadingServices, setIsLoadingServices] = useState(false);
-  const [servicesError, setServicesError] = useState<string | null>(null);
+  const { servicesByClient, isLoading: isLoadingServices, error: servicesError, reloadServices } =
+    useServicesByClient(clients.map((client) => client.id));
   const [searchQuery, setSearchQuery] = useState('');
   const [messageOverrides, setMessageOverrides] = useState<Record<string, string>>({});
+  const [showClosed, setShowClosed] = useState(false);
 
-  useEffect(() => {
-    if (clients.length === 0) {
-      setServicesByClient({});
-      setServicesError(null);
-      setIsLoadingServices(false);
-      return;
-    }
-
-    const loadServices = async () => {
-      try {
-        setIsLoadingServices(true);
-        setServicesError(null);
-        const entries = await Promise.all(
-          clients.map(async (client) => [client.id, await fetchClientServices(client.id)] as const)
-        );
-        setServicesByClient(Object.fromEntries(entries));
-      } catch (loadError) {
-        setServicesError(
-          loadError instanceof Error
-            ? loadError.message
-            : 'Non siamo riusciti a caricare i promemoria.'
-        );
-      } finally {
-        setIsLoadingServices(false);
-      }
-    };
-
-    void loadServices();
-  }, [clients]);
+  const closedReminders: ReminderListItem[] = clients.flatMap((client) =>
+    getReminderState(servicesByClient[client.id] ?? [], client, undefined, true).map((reminder) => ({
+      id: `${client.id}-${reminder.kind}`, client, reminder
+    })));
 
   const reminders = useMemo(() => {
     const items = clients.flatMap((client) => {
       const clientServices = servicesByClient[client.id] ?? [];
       return getReminderState(clientServices, client).map((reminder) => ({
-        id: `${client.id}-${reminder.kind}`,
+        id: `${client.id}-${reminder.kind}-${reminder.serviceId}-${reminder.lastServiceDate}`,
         client,
         reminder
       }));
@@ -128,7 +104,7 @@ export function RemindersPage() {
       {error ? (
         <div className="stack-sm">
           <ErrorState message={error} />
-          <button type="button" className="secondary-button" onClick={() => void reloadClients()}>
+          <button type="button" className="secondary-button" onClick={() => { reloadClients(); reloadServices(); }}>
             Riprova
           </button>
         </div>
@@ -139,9 +115,22 @@ export function RemindersPage() {
       {!isLoading && !error && reminders.length > 0 && visibleReminders.length === 0 ? (
         <EmptyState message="Nessun promemoria trovato per la ricerca inserita." />
       ) : null}
-      {!isLoading && !error && visibleReminders.length > 0 ? (
-        <div className="reminder-list">
-          {visibleReminders.map((item) => {
+      {!isLoading && !error ? (
+        <div className="reminder-sections">
+          {(['color', 'illumia'] as const).map((kind) => (
+          <section key={kind} className={`info-card stack-sm reminder-section reminder-section-${kind}`} aria-labelledby={`reminders-${kind}`}>
+            <div>
+              <h2 id={`reminders-${kind}`}>{kind === 'color' ? 'Colore' : 'I-LLUMIA'}</h2>
+              <p className="muted-text">
+                {kind === 'color' ? 'Richiamo dopo 30 giorni' : 'Richiamo dopo 80 giorni'}
+                {' · '}{visibleReminders.filter((item) => item.reminder.kind === kind).length} da ricontattare
+              </p>
+            </div>
+            {visibleReminders.filter((item) => item.reminder.kind === kind).length === 0 ? (
+              <p className="muted-text">Nessun promemoria in questa sezione.</p>
+            ) : null}
+            <div className="reminder-list">
+          {visibleReminders.filter((item) => item.reminder.kind === kind).map((item) => {
             const fullName = getClientFullName(item.client);
             const message = messageOverrides[item.id] ?? item.reminder.message;
             const whatsappUrl = getWhatsAppMessageUrl(item.client.phone, message);
@@ -182,16 +171,15 @@ export function RemindersPage() {
                   />
                 </label>
 
+                <ReminderActions clientId={item.client.id} reminder={item.reminder} onSaved={reloadServices} />
                 <div className="inline-actions">
                   {whatsappUrl ? (
-                    <a
-                      href={whatsappUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="primary-button"
-                    >
-                      Scrivi su WhatsApp
-                    </a>
+                    <ReminderWhatsAppAction
+                      clientId={item.client.id}
+                      reminder={item.reminder}
+                      url={whatsappUrl}
+                      onContacted={reloadServices}
+                    />
                   ) : (
                     <p className="muted-text">
                       Numero non valido per l'invio diretto su WhatsApp.
@@ -204,8 +192,28 @@ export function RemindersPage() {
               </article>
             );
           })}
+            </div>
+          </section>
+          ))}
         </div>
       ) : null}
+      <div className="info-card stack-sm">
+        <button type="button" className="secondary-button" aria-expanded={showClosed}
+          onClick={() => setShowClosed((current) => !current)}>
+          {showClosed ? 'Nascondi promemoria chiusi' : 'Mostra promemoria chiusi'}
+        </button>
+        {showClosed && !isLoading && !error ? <>
+          <p className="muted-text">Chiusure relative all'ultimo servizio utile. Puoi ripristinare un promemoria chiuso per errore.</p>
+          {closedReminders.filter((item) => getClientFullName(item.client).toLocaleLowerCase()
+            .includes(searchQuery.trim().toLocaleLowerCase())).map((item) => (
+            <article className="reminder-card stack-sm" key={item.id}>
+              <h3>{getClientFullName(item.client)} - {item.reminder.label}</h3>
+              <p>{formatDisplayDate(item.reminder.lastServiceDate)} - {reminderStatusLabels[item.reminder.status!]}</p>
+              <ReminderActions clientId={item.client.id} reminder={item.reminder} onSaved={reloadServices} />
+            </article>
+          ))}
+        </> : null}
+      </div>
     </section>
   );
 }

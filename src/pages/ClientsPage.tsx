@@ -1,15 +1,31 @@
 import { Link } from 'react-router-dom';
+import { ClientMessages } from '../features/clients/ClientMessages';
 import { ClientList } from '../features/clients/ClientList';
 import { useClients } from '../hooks/useClients';
+import { useServicesByClient } from '../hooks/useServicesByClient';
 import type { ClientSort } from '../types/client';
 import { filterClients, sortClients } from '../utils/clients';
-import { useState } from 'react';
+import { getReminderState } from '../utils/reminders';
+import { useMemo, useState } from 'react';
 import { EmptyState, ErrorState, LoadingState } from '../components/StatusMessage';
 
 export function ClientsPage() {
   const { clients, isLoading, error, reloadClients } = useClients();
   const [searchQuery, setSearchQuery] = useState('');
+  const [showMessages, setShowMessages] = useState(false);
   const [sortBy, setSortBy] = useState<ClientSort>('recent');
+  const { servicesByClient, isLoading: isLoadingDeadlines, error: deadlinesError } =
+    useServicesByClient(clients.map((client) => client.id));
+
+  const deadlineSummary = useMemo(() => {
+    const reminders = clients.flatMap((client) =>
+      getReminderState(servicesByClient[client.id] ?? [], client)
+    );
+    return {
+      color: reminders.filter((reminder) => reminder.kind === 'color').length,
+      illumia: reminders.filter((reminder) => reminder.kind === 'illumia').length
+    };
+  }, [clients, servicesByClient]);
 
   const visibleClients = filterClients(sortClients(clients, sortBy), searchQuery);
 
@@ -22,6 +38,10 @@ export function ClientsPage() {
           <p className="muted-text">Totale schede clienti: {clients.length}</p>
         </div>
         <div className="inline-actions">
+          <button type="button" className="secondary-button" aria-expanded={showMessages}
+            onClick={() => setShowMessages(!showMessages)}>
+            {showMessages ? 'Chiudi comunicazioni' : 'Messaggi alle clienti'}
+          </button>
           <Link to="/reminders" className="secondary-button">
             Apri promemoria
           </Link>
@@ -31,6 +51,24 @@ export function ClientsPage() {
         </div>
       </div>
 
+      {showMessages && !isLoading && !error && <ClientMessages clients={clients} />}
+      {!isLoading && !error ? (
+        <div className="reminder-sections" aria-label="Promemoria per servizio">
+          {(['color', 'illumia'] as const).map((kind) => (
+            <article key={kind} className={`info-card reminder-section reminder-section-${kind}`}>
+              <p className="eyebrow">Promemoria</p>
+              <h2>{kind === 'color' ? 'Colore' : 'I-LLUMIA'}</h2>
+              <p className="muted-text">{kind === 'color' ? 'Scadenza dopo 30 giorni' : 'Scadenza dopo 80 giorni'}</p>
+              <p>{deadlinesError ? 'Aggiornamento non riuscito' : isLoadingDeadlines ? 'Controllo in corso...' : `${deadlineSummary[kind]} comunicazioni da inviare`}</p>
+              <Link to={`/reminders#reminders-${kind}`} className="secondary-button">
+                {kind === 'color' ? 'Apri promemoria colore' : 'Apri promemoria I-LLUMIA'}
+              </Link>
+            </article>
+          ))}
+        </div>
+      ) : null}
+
+      {deadlinesError ? <ErrorState message={deadlinesError} /> : null}
       <div className="toolbar-card">
         <label className="search-field">
           <span>Cerca per nome o cognome</span>

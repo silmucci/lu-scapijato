@@ -2,14 +2,17 @@ import {
   addDoc,
   collection,
   doc,
-  getDoc,
-  getDocs,
+  getDocFromServer,
+  getDocsFromServer,
+  onSnapshot,
+  deleteDoc,
+  deleteField,
   orderBy,
   query,
   serverTimestamp,
   updateDoc
 } from 'firebase/firestore';
-import type { ClientService, ServiceFormValues } from '../../types/service';
+import type { ClientService, ServiceFormValues, ReminderKind, ReminderResolutionStatus } from '../../types/service';
 import { withTimeout } from '../../utils/async';
 import { timestampToIso } from '../../utils/firebase';
 import { db } from './config';
@@ -21,6 +24,8 @@ function getServicesCollection(clientId: string) {
 function mapService(id: string, data: Record<string, unknown>): ClientService {
   return {
     id,
+    reminderResolutions: (data.reminderResolutions as ClientService['reminderResolutions']) ?? {},
+    reminderContactedDates: (data.reminderContactedDates as ClientService['reminderContactedDates']) ?? {},
     serviceDate: String(data.serviceDate ?? ''),
     hairThickness: (data.hairThickness as ClientService['hairThickness']) ?? 'medio',
     hairMovement: (data.hairMovement as ClientService['hairMovement']) ?? 'liscio',
@@ -41,6 +46,43 @@ function mapService(id: string, data: Record<string, unknown>): ClientService {
   };
 }
 
+export async function markReminderContacted(
+  clientId: string,
+  serviceId: string,
+  kind: 'color' | 'illumia',
+  serviceDate: string
+): Promise<void> {
+  await resolveReminder(clientId, serviceId, kind, serviceDate, 'contacted');
+}
+
+export async function resolveReminder(
+  clientId: string, serviceId: string, kind: ReminderKind,
+  serviceDate: string, status: ReminderResolutionStatus | null
+): Promise<void> {
+  await withTimeout(updateDoc(doc(db, 'clients', clientId, 'services', serviceId), {
+    [`reminderResolutions.${kind}`]: status
+      ? { serviceDate, status, closedAt: new Date().toISOString() } : deleteField(),
+    [`reminderContactedDates.${kind}`]: deleteField()
+  }), 10000, 'Non è stato possibile aggiornare il promemoria. Riprova.');
+}
+
+export function subscribeClientServices(
+  clientId: string, onData: (services: ClientService[]) => void, onError: (error: Error) => void
+) {
+  return onSnapshot(query(getServicesCollection(clientId), orderBy('serviceDate', 'desc')),
+    { includeMetadataChanges: true }, (snapshot) => {
+      // Wait for server confirmation instead of presenting an obsolete cache as current.
+      if (!snapshot.metadata.fromCache) {
+        onData(snapshot.docs.map((document) => mapService(document.id, document.data())));
+      }
+    }, onError);
+}
+
+export async function deleteClientService(clientId: string, serviceId: string): Promise<void> {
+  await withTimeout(deleteDoc(doc(db, 'clients', clientId, 'services', serviceId)),
+    10000, 'Non è stato possibile eliminare il servizio. Riprova.');
+}
+
 async function touchClient(clientId: string) {
   await withTimeout(
     updateDoc(doc(db, 'clients', clientId), {
@@ -53,7 +95,7 @@ async function touchClient(clientId: string) {
 
 export async function fetchClientServices(clientId: string): Promise<ClientService[]> {
   const snapshot = await withTimeout(
-    getDocs(query(getServicesCollection(clientId), orderBy('serviceDate', 'desc'))),
+    getDocsFromServer(query(getServicesCollection(clientId), orderBy('serviceDate', 'desc'))),
     10000,
     'Il caricamento dello storico servizi sta impiegando troppo tempo. Controlla la connessione o Firestore.'
   );
@@ -65,7 +107,7 @@ export async function fetchClientServiceById(
   serviceId: string
 ): Promise<ClientService | null> {
   const snapshot = await withTimeout(
-    getDoc(doc(db, 'clients', clientId, 'services', serviceId)),
+    getDocFromServer(doc(db, 'clients', clientId, 'services', serviceId)),
     10000,
     'Il caricamento del servizio sta impiegando troppo tempo. Controlla la connessione o Firestore.'
   );

@@ -1,31 +1,26 @@
-function normalizePhoneNumber(phone: string): string {
-  return phone.replace(/[\s\-()+]/g, '');
-}
-
-function looksLikeInternationalNumber(rawPhone: string): boolean {
-  return rawPhone.trim().startsWith('+') || rawPhone.trim().startsWith('00');
+export function getRecipients(clients: { id: string; phone: string }[], chosen: ReadonlySet<string> | null) {
+  const unique = new Map<string, string>();
+  let invalid = 0;
+  let duplicates = 0;
+  for (const client of clients) {
+    if (chosen && !chosen.has(client.id)) continue;
+    const url = getWhatsAppUrl(client.phone);
+    if (!url) invalid++;
+    else if (unique.has(url)) duplicates++;
+    else unique.set(url, client.id);
+  }
+  return { recipients: [...unique.values()], invalid, duplicates };
 }
 
 export function getWhatsAppUrl(phone: string): string | null {
-  const trimmedPhone = phone.trim();
-  if (!trimmedPhone) {
-    return null;
-  }
+  const compact = phone.trim().replace(/[\s.\/()\-]/g, '');
+  const digits = compact.replace(/^(?:\+|00)/, '');
+  if (!/^\d{6,15}$/.test(digits)) return null;
 
-  const normalizedPhone = normalizePhoneNumber(trimmedPhone);
-  if (!/^\d+$/.test(normalizedPhone)) {
-    return null;
-  }
-
-  if (looksLikeInternationalNumber(trimmedPhone) || trimmedPhone.trim().startsWith('00')) {
-    return `https://wa.me/${normalizedPhone.replace(/^00/, '')}`;
-  }
-
-  if (normalizedPhone.length < 6) {
-    return null;
-  }
-
-  const whatsappPhone = normalizedPhone.startsWith('39') ? normalizedPhone : `39${normalizedPhone}`;
+  // A local Italian mobile number can itself begin with 39.
+  const international = compact !== digits || /^39\d{9,}$/.test(digits);
+  const whatsappPhone = international ? digits : `39${digits}`;
+  if (!/^[1-9]\d{5,14}$/.test(whatsappPhone)) return null;
   return `https://wa.me/${whatsappPhone}`;
 }
 

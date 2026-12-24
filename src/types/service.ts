@@ -5,8 +5,18 @@ export type IllumiaOption = 'Base' | 'Touch' | 'Baby' | 'Ombre' | 'Color';
 export type TreatmentOption = 'Idratazione' | 'Ricostruzione' | 'Cute' | 'Lucentezza' | 'Altro';
 export type AdditionalServiceOption = 'Taglio' | 'Piega' | 'Acconciatura' | 'Altro';
 
+export type ReminderKind = 'color' | 'illumia';
+export type ReminderResolutionStatus = 'contacted' | 'booked' | 'ignored';
+export interface ReminderResolution {
+  serviceDate: string;
+  status: ReminderResolutionStatus;
+  closedAt: string;
+}
+
 export interface ClientService {
+  reminderResolutions?: Partial<Record<ReminderKind, ReminderResolution>>;
   id: string;
+  reminderContactedDates?: Partial<Record<'color' | 'illumia', string>>;
   serviceDate: string;
   hairThickness: HairThickness;
   hairMovement: HairMovement;

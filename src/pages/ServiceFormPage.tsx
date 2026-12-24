@@ -4,6 +4,7 @@ import { ErrorState, LoadingState } from '../components/StatusMessage';
 import { ServiceForm } from '../features/services/ServiceForm';
 import {
   createClientService,
+  deleteClientService,
   fetchClientServiceById,
   updateClientService
 } from '../services/firebase/clientServices';
@@ -35,6 +36,8 @@ export function ServiceFormPage({ mode }: ServiceFormPageProps) {
   const navigate = useNavigate();
   const [initialValues, setInitialValues] = useState<ServiceFormValues>(emptyValues);
   const [isLoading, setIsLoading] = useState(mode === 'edit');
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -91,6 +94,18 @@ export function ServiceFormPage({ mode }: ServiceFormPageProps) {
     navigate(`/clients/${clientId}`);
   };
 
+  const handleDelete = async () => {
+    if (!clientId || !serviceId || isDeleting || !window.confirm('Eliminare questo servizio dallo storico?')) return;
+    setIsDeleting(true);
+    setDeleteError(null);
+    try {
+      await deleteClientService(clientId, serviceId);
+      navigate(`/clients/${clientId}`);
+    } catch (reason) {
+      setDeleteError(reason instanceof Error ? reason.message : 'Eliminazione non riuscita.');
+    } finally { setIsDeleting(false); }
+  };
+
   return (
     <section className="stack-lg">
       <div className="section-header">
@@ -105,6 +120,12 @@ export function ServiceFormPage({ mode }: ServiceFormPageProps) {
 
       {isLoading ? <LoadingState message="Caricamento servizio..." /> : null}
       {error ? <ErrorState message={error} /> : null}
+      {deleteError ? <ErrorState message={deleteError} /> : null}
+      {mode === 'edit' && !isLoading && !error ? (
+        <button type="button" className="danger-button" disabled={isDeleting} onClick={() => void handleDelete()}>
+          {isDeleting ? 'Eliminazione...' : 'Elimina servizio'}
+        </button>
+      ) : null}
       {!isLoading && !error ? (
         <ServiceForm
           initialValues={initialValues}

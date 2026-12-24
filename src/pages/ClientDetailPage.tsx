@@ -5,8 +5,10 @@ import { useClientServices } from '../hooks/useClientServices';
 import { deleteClient, fetchClientById } from '../services/firebase/clients';
 import type { Client } from '../types/client';
 import { formatDisplayDate, formatDisplayDateTime } from '../utils/date';
-import { getReminderState, getReminderStatusText } from '../utils/reminders';
+import { getLatestTreatmentService, getReminderState, getReminderStatusText } from '../utils/reminders';
 import { getWhatsAppMessageUrl, getWhatsAppUrl } from '../utils/whatsapp';
+import { ReminderActions } from '../components/ReminderActions';
+import { ReminderWhatsAppAction } from '../components/ReminderWhatsAppAction';
 
 export function ClientDetailPage() {
   const { clientId } = useParams();
@@ -15,7 +17,7 @@ export function ClientDetailPage() {
   const [isLoadingClient, setIsLoadingClient] = useState(true);
   const [clientError, setClientError] = useState<string | null>(null);
   const [reminderMessages, setReminderMessages] = useState<Record<string, string>>({});
-  const { services, isLoading, error } = useClientServices(clientId ?? '');
+  const { services, isLoading, error, reloadServices } = useClientServices(clientId ?? '');
 
   const getErrorMessage = (loadError: unknown, fallbackMessage: string) =>
     loadError instanceof Error ? loadError.message : fallbackMessage;
@@ -71,7 +73,7 @@ export function ClientDetailPage() {
   useEffect(() => {
     setReminderMessages((current) => {
       const nextMessages = reminders.reduce<Record<string, string>>((accumulator, reminder) => {
-        accumulator[reminder.kind] = current[reminder.kind] ?? reminder.message;
+        accumulator[`${reminder.kind}-${reminder.serviceId}-${reminder.lastServiceDate}`] = current[`${reminder.kind}-${reminder.serviceId}-${reminder.lastServiceDate}`] ?? reminder.message;
         return accumulator;
       }, {});
 
@@ -161,20 +163,21 @@ export function ClientDetailPage() {
             </div>
           </div>
           {isLoading ? <LoadingState message="Controllo promemoria..." /> : null}
-          {!isLoading && reminders.length === 0 ? (
+          {error ? <ErrorState message={error} /> : null}
+          {!isLoading && !error && reminders.length === 0 ? (
             <p className="muted-text">
               Nessun promemoria attivo al momento. Il promemoria per il colore appare dopo 30 giorni, per I-LLUMIA dopo
-              40 giorni.
+              80 giorni.
             </p>
           ) : null}
-          {!isLoading && reminders.length > 0 ? (
+          {!isLoading && !error && reminders.length > 0 ? (
             <div className="reminder-list">
               {reminders.map((reminder) => {
-                const reminderMessage = reminderMessages[reminder.kind] ?? reminder.message;
+                const reminderMessage = reminderMessages[`${reminder.kind}-${reminder.serviceId}-${reminder.lastServiceDate}`] ?? reminder.message;
                 const reminderWhatsappUrl = getWhatsAppMessageUrl(client.phone, reminderMessage);
 
                 return (
-                  <article key={reminder.kind} className="reminder-card">
+                  <article key={`${reminder.kind}-${reminder.serviceId}-${reminder.lastServiceDate}`} className="reminder-card">
                     <div className="reminder-header">
                       <div>
                         <h3>{reminder.label}</h3>
@@ -200,20 +203,19 @@ export function ClientDetailPage() {
                         onChange={(event) =>
                           setReminderMessages((current) => ({
                             ...current,
-                            [reminder.kind]: event.target.value
+                            [`${reminder.kind}-${reminder.serviceId}-${reminder.lastServiceDate}`]: event.target.value
                           }))
                         }
                       />
                     </label>
+                    <ReminderActions clientId={client.id} reminder={reminder} onSaved={reloadServices} />
                     {reminderWhatsappUrl ? (
-                      <a
-                        href={reminderWhatsappUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="primary-button"
-                      >
-                        Scrivi su WhatsApp
-                      </a>
+                      <ReminderWhatsAppAction
+                        clientId={client.id}
+                        reminder={reminder}
+                        url={reminderWhatsappUrl}
+                        onContacted={() => void reloadServices()}
+                      />
                     ) : (
                       <p className="muted-text">
                         Inserisci un numero di telefono valido per inviare il messaggio su
@@ -237,6 +239,12 @@ export function ClientDetailPage() {
               Nuovo servizio
             </Link>
           </div>
+          {!isLoading && !error ? (
+            <dl className="reminder-meta">
+              <div><dt>Ultimo colore</dt><dd>{formatDisplayDate(getLatestTreatmentService(services, 'color')?.serviceDate ?? '')}</dd></div>
+              <div><dt>Ultimo I-LLUMIA</dt><dd>{formatDisplayDate(getLatestTreatmentService(services, 'illumia')?.serviceDate ?? '')}</dd></div>
+            </dl>
+          ) : null}
           {isLoading ? <LoadingState message="Caricamento servizi..." /> : null}
           {error ? <ErrorState message={error} /> : null}
           {!isLoading && !error && services.length === 0 ? (

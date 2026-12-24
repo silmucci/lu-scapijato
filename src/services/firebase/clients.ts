@@ -3,8 +3,9 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDoc,
-  getDocs,
+  getDocFromServer,
+  getDocsFromServer,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -31,7 +32,7 @@ function mapClient(id: string, data: Record<string, unknown>): Client {
 
 export async function fetchClients(): Promise<Client[]> {
   const snapshot = await withTimeout(
-    getDocs(query(clientsCollection, orderBy('updatedAt', 'desc'))),
+    getDocsFromServer(query(clientsCollection, orderBy('updatedAt', 'desc'))),
     10000,
     'Il caricamento delle clienti sta impiegando troppo tempo. Controlla la connessione o Firestore.'
   );
@@ -40,7 +41,7 @@ export async function fetchClients(): Promise<Client[]> {
 
 export async function fetchClientById(clientId: string): Promise<Client | null> {
   const snapshot = await withTimeout(
-    getDoc(doc(db, 'clients', clientId)),
+    getDocFromServer(doc(db, 'clients', clientId)),
     10000,
     'Il caricamento della cliente sta impiegando troppo tempo. Controlla la connessione o Firestore.'
   );
@@ -82,4 +83,13 @@ export async function deleteClient(clientId: string): Promise<void> {
     10000,
     'L’eliminazione sta impiegando troppo tempo. Verifica login, connessione e regole Firestore.'
   );
+}
+
+export function subscribeClients(onData: (clients: Client[]) => void, onError: (error: Error) => void) {
+  return onSnapshot(query(clientsCollection, orderBy('updatedAt', 'desc')),
+    { includeMetadataChanges: true }, (snapshot) => {
+      if (!snapshot.metadata.fromCache) {
+        onData(snapshot.docs.map((document) => mapClient(document.id, document.data())));
+      }
+    }, onError);
 }
